@@ -6,8 +6,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 
 import java.util.Random;
 
@@ -31,14 +29,16 @@ public class BurntCableBlock extends BaseCableBlock {
 				.setValue(BlockStateProperties.WATERLOGGED, state.getValue(BlockStateProperties.WATERLOGGED));
 	}
 
-	@Override
-	@OnlyIn(Dist.CLIENT)
-	public void animateTick(BlockState state, Level level, BlockPos pos, Random random) {
-		for (int i = 0; i < 3; i++) {
-			double x = pos.getX() + 0.3 + random.nextDouble() * 0.4;
-			double y = pos.getY() + 0.3 + random.nextDouble() * 0.4;
-			double z = pos.getZ() + 0.3 + random.nextDouble() * 0.4;
-			level.addParticle(random.nextInt(5) == 0 ? ParticleTypes.LARGE_SMOKE : ParticleTypes.SMOKE, x, y, z, 0D, 0D, 0D);
-		}
+@Override
+public void animateTick(BlockState state, Level level, BlockPos pos, net.minecraft.util.RandomSource random) {
+	for (int i = 0; i < 3; i++) {
+		double x = pos.getX() + 0.3 + random.nextDouble() * 0.4;
+		double y = pos.getY() + 0.3 + random.nextDouble() * 0.4;
+		double z = pos.getZ() + 0.3 + random.nextDouble() * 0.4;
+		level.addParticle(
+				random.nextInt(5) == 0 ? ParticleTypes.LARGE_SMOKE : ParticleTypes.SMOKE,
+				x, y, z, 0D, 0D, 0D
+		);
 	}
+}
 }

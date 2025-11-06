@@ -19,6 +19,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
@@ -656,8 +657,7 @@ public class ElectricBlockEntity extends BlockEntity implements EnergyHandler, I
 	public void stepOn(ServerPlayer player) {
 	}
 
-	@OnlyIn(Dist.CLIENT)
-	public void spawnActiveParticles(Level level, double x, double y, double z, BlockState state, Random r) {
+	public static void spawnActiveParticles(Level level, double x, double y, double z, BlockState state, RandomSource r) {
 	}
 
 	public Direction getFacing(Direction def) {

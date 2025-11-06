@@ -1,8 +1,6 @@
 package dev.ftb.mods.ftbic.util;
 
-import com.google.gson.JsonDeserializationContext;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonSerializationContext;
+import com.mojang.serialization.MapCodec;
 import dev.ftb.mods.ftbic.block.entity.ElectricBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.storage.loot.LootContext;
@@ -11,32 +9,23 @@ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 import net.minecraft.world.level.storage.loot.predicates.LootItemConditionType;
 
 public class BurntBlockCondition implements LootItemCondition {
-	@Override
-	public LootItemConditionType getType() {
-		return FTBICUtils.BURNT_BLOCK.get();
-	}
+    public static final MapCodec<BurntBlockCondition> CODEC = MapCodec.unit(BurntBlockCondition::new);
 
-	@Override
-	public boolean test(LootContext ctx) {
-		BlockEntity entity = ctx.getParamOrNull(LootContextParams.BLOCK_ENTITY);
-		return entity instanceof ElectricBlockEntity && ((ElectricBlockEntity) entity).isBurnt();
-	}
+    @Override
+    public LootItemConditionType getType() {
+        return FTBICUtils.BURNT_BLOCK;
+    }
 
-	public static class Serializer implements net.minecraft.world.level.storage.loot.Serializer<BurntBlockCondition> {
-		@Override
-		public void serialize(JsonObject json, BurntBlockCondition condition, JsonSerializationContext ctx) {
-		}
+    @Override
+    public boolean test(LootContext ctx) {
+        BlockEntity be = ctx.getParamOrNull(LootContextParams.BLOCK_ENTITY);
+        return be instanceof ElectricBlockEntity e && e.isBurnt();
+    }
 
-		@Override
-		public BurntBlockCondition deserialize(JsonObject json, JsonDeserializationContext ctx) {
-			return new BurntBlockCondition();
-		}
-	}
-
-	public static class Builder implements LootItemCondition.Builder {
-		@Override
-		public LootItemCondition build() {
-			return new BurntBlockCondition();
-		}
-	}
+    public static class Builder implements LootItemCondition.Builder {
+        @Override
+        public LootItemCondition build() {
+            return new BurntBlockCondition();
+        }
+    }
 }

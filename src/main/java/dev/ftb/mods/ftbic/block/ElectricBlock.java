@@ -12,13 +12,13 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.TextComponent;
-import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -35,10 +35,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
-import net.minecraft.world.level.material.Material;
+import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
+import net.minecraft.world.item.Item;
+import net.minecraft.core.component.DataComponents;
+
+
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -50,7 +54,7 @@ public class ElectricBlock extends Block implements EntityBlock, SprayPaintable 
 	public final ElectricBlockInstance electricBlockInstance;
 
 	public ElectricBlock(ElectricBlockInstance m) {
-		super(Properties.of(Material.METAL).strength(3.5F).sound(SoundType.METAL).requiresCorrectToolForDrops());
+		super(Properties.of().mapColor(MapColor.METAL).strength(3.5F).sound(SoundType.METAL).requiresCorrectToolForDrops());
 		electricBlockInstance = m;
 		BlockState state = getStateDefinition().any().setValue(SprayPaintable.DARK, false);
 
@@ -115,8 +119,7 @@ public class ElectricBlock extends Block implements EntityBlock, SprayPaintable 
 	}
 
 	@Override
-	@OnlyIn(Dist.CLIENT)
-	public void animateTick(BlockState state, Level level, BlockPos pos, Random r) {
+	public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource r) {
 		boolean active = electricBlockInstance.canBeActive && state.getValue(ACTIVE);
 		if (active || electricBlockInstance.canBurn) {
 			BlockEntity entity = level.getBlockEntity(pos);
@@ -218,84 +221,93 @@ public class ElectricBlock extends Block implements EntityBlock, SprayPaintable 
 		}
 	}
 
-	@Override
-	@Deprecated
-	public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-		BlockEntity entity = level.getBlockEntity(pos);
+@Override
+@Deprecated
+public ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+	BlockEntity entity = level.getBlockEntity(pos);
 
-		if (entity instanceof ElectricBlockEntity electricBlockEntity) {
-			if (electricBlockEntity.isBurnt()) {
-				if (player.getItemInHand(hand).getItem() == FTBICItems.FUSE.item.get()) {
-					electricBlockEntity.setBurnt(false);
-					level.playSound(player, pos, SoundEvents.STONE_BUTTON_CLICK_ON, SoundSource.BLOCKS, 0.3F, 0.6F);
+	if (entity instanceof ElectricBlockEntity electricBlockEntity) {
+		if (electricBlockEntity.isBurnt()) {
+			if (player.getItemInHand(hand).getItem() == FTBICItems.FUSE.item.get()) {
+				electricBlockEntity.setBurnt(false);
+				level.playSound(player, pos, SoundEvents.STONE_BUTTON_CLICK_ON, SoundSource.BLOCKS, 0.3F, 0.6F);
 
-					if (!level.isClientSide() && !player.isCreative()) {
-						player.getItemInHand(hand).shrink(1);
-					}
-
-					return InteractionResult.sidedSuccess(level.isClientSide());
-				} else if (!level.isClientSide()) {
-					player.displayClientMessage(new TranslatableComponent("ftbic.fuse_info"), true);
+				if (!level.isClientSide() && !player.isCreative()) {
+					player.getItemInHand(hand).shrink(1);
 				}
 
-				return InteractionResult.SUCCESS;
+				return ItemInteractionResult.sidedSuccess(level.isClientSide());
+			} else if (!level.isClientSide()) {
+				player.displayClientMessage(Component.translatable("ftbic.fuse_info"), true);
 			}
 
-			return electricBlockEntity.rightClick(player, hand, hit);
+			return ItemInteractionResult.SUCCESS;
 		}
 
-		return InteractionResult.PASS;
+		// If your custom handler still returns InteractionResult, wrap it like this:
+		InteractionResult result = electricBlockEntity.rightClick(player, hand, hit);
+		if (result.consumesAction()) {
+			return ItemInteractionResult.SUCCESS;
+		} else if (result == InteractionResult.PASS) {
+			return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+		} else {
+			return ItemInteractionResult.FAIL;
+		}
 	}
 
-	@Override
-	@OnlyIn(Dist.CLIENT)
-	public void appendHoverText(ItemStack stack, @Nullable BlockGetter level, List<Component> list, TooltipFlag flag) {
-		if (electricBlockInstance.wip) {
-			list.add(new TextComponent("WIP!").withStyle(ChatFormatting.RED));
-		}
+	return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+}
 
-		if (electricBlockInstance.maxEnergyOutput > 0D) {
-			list.add(new TranslatableComponent("ftbic.energy_output", FTBICUtils.formatEnergy(electricBlockInstance.maxEnergyOutput).append("/t").withStyle(ChatFormatting.GRAY)).withStyle(ChatFormatting.DARK_GRAY));
-			var feRatio = FTBICConfig.ENERGY.ZAP_TO_FE_CONVERSION_RATE.get();
-			if (feRatio > 0D) {
-				list.add(new TranslatableComponent("ftbic.zap_to_fe_conversion", FTBICConfig.ENERGY_FORMAT, feRatio).withStyle(ChatFormatting.DARK_GRAY));
-			}
-		}
 
-		if (electricBlockInstance.energyUsage > 0D) {
-			if (electricBlockInstance.energyUsageIsPerTick) {
-				list.add(new TranslatableComponent("ftbic.energy_usage", FTBICUtils.formatEnergy(electricBlockInstance.energyUsage).append("/t").withStyle(ChatFormatting.GRAY)).withStyle(ChatFormatting.DARK_GRAY));
-			} else {
-				list.add(new TranslatableComponent("ftbic.energy_usage", FTBICUtils.formatEnergy(electricBlockInstance.energyUsage).withStyle(ChatFormatting.GRAY)).withStyle(ChatFormatting.DARK_GRAY));
-			}
-		}
+@Override
+public void appendHoverText(ItemStack stack, @Nullable Item.TooltipContext context, List<Component> list, TooltipFlag flag) {
+	if (electricBlockInstance.wip) {
+		list.add(Component.literal("WIP!").withStyle(ChatFormatting.RED));
+	}
 
-		if (electricBlockInstance.maxEnergyInput > 0D) {
-			list.add(new TranslatableComponent("ftbic.max_input", FTBICUtils.formatEnergy(electricBlockInstance.maxEnergyInput).append("/t").withStyle(ChatFormatting.GRAY)).withStyle(ChatFormatting.DARK_GRAY));
-		}
-
-		if (electricBlockInstance.energyCapacity > 0D && Screen.hasShiftDown()) {
-			list.add(new TranslatableComponent("ftbic.energy_capacity", FTBICUtils.formatEnergy(electricBlockInstance.energyCapacity).withStyle(ChatFormatting.GRAY)).withStyle(ChatFormatting.DARK_GRAY));
-		}
-
-		if (stack.hasTag() && stack.getTag().contains("BlockEntityTag", 10)) {
-			CompoundTag tag = stack.getTag().getCompound("BlockEntityTag").copy();
-			tag.remove("x");
-			tag.remove("y");
-			tag.remove("z");
-			tag.remove("id");
-			tag.remove("Inventory");
-			tag.remove("Upgrades");
-			tag.remove("Battery");
-			tag.remove("ChargeBattery");
-			tag.remove("PlacerId");
-			tag.remove("PlacerName");
-
-			for (String key : tag.getAllKeys()) {
-				list.add(new TextComponent("- " + key + ": " + tag.get(key)).withStyle(ChatFormatting.DARK_GRAY));
-			}
+	if (electricBlockInstance.maxEnergyOutput > 0D) {
+		list.add(Component.translatable("ftbic.energy_output", FTBICUtils.formatEnergy(electricBlockInstance.maxEnergyOutput).append("/t").withStyle(ChatFormatting.GRAY)).withStyle(ChatFormatting.DARK_GRAY));
+		var feRatio = FTBICConfig.ENERGY.ZAP_TO_FE_CONVERSION_RATE.get();
+		if (feRatio > 0D) {
+			list.add(Component.translatable("ftbic.zap_to_fe_conversion", FTBICConfig.ENERGY_FORMAT, feRatio).withStyle(ChatFormatting.DARK_GRAY));
 		}
 	}
+
+	if (electricBlockInstance.energyUsage > 0D) {
+		if (electricBlockInstance.energyUsageIsPerTick) {
+			list.add(Component.translatable("ftbic.energy_usage", FTBICUtils.formatEnergy(electricBlockInstance.energyUsage).append("/t").withStyle(ChatFormatting.GRAY)).withStyle(ChatFormatting.DARK_GRAY));
+		} else {
+			list.add(Component.translatable("ftbic.energy_usage", FTBICUtils.formatEnergy(electricBlockInstance.energyUsage).withStyle(ChatFormatting.GRAY)).withStyle(ChatFormatting.DARK_GRAY));
+		}
+	}
+
+	if (electricBlockInstance.maxEnergyInput > 0D) {
+		list.add(Component.translatable("ftbic.max_input", FTBICUtils.formatEnergy(electricBlockInstance.maxEnergyInput).append("/t").withStyle(ChatFormatting.GRAY)).withStyle(ChatFormatting.DARK_GRAY));
+	}
+
+	if (electricBlockInstance.energyCapacity > 0D && Screen.hasShiftDown()) {
+		list.add(Component.translatable("ftbic.energy_capacity", FTBICUtils.formatEnergy(electricBlockInstance.energyCapacity).withStyle(ChatFormatting.GRAY)).withStyle(ChatFormatting.DARK_GRAY));
+	}
+
+	var customData = stack.get(DataComponents.BLOCK_ENTITY_DATA);
+	if (customData != null) {
+		CompoundTag tag = customData.copyTag();
+		tag.remove("x");
+		tag.remove("y");
+		tag.remove("z");
+		tag.remove("id");
+		tag.remove("Inventory");
+		tag.remove("Upgrades");
+		tag.remove("Battery");
+		tag.remove("ChargeBattery");
+		tag.remove("PlacerId");
+		tag.remove("PlacerName");
+
+		for (String key : tag.getAllKeys()) {
+			list.add(Component.literal("- " + key + ": " + tag.get(key)).withStyle(ChatFormatting.DARK_GRAY));
+		}
+	}
+}
 
 	@Override
 	public void stepOn(Level level, BlockPos pos, BlockState state, Entity entity) {

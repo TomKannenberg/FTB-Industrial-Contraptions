@@ -9,10 +9,11 @@ import dev.ftb.mods.ftbic.FTBIC;
 import dev.ftb.mods.ftbic.FTBICConfig;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Direction;
-import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.TextComponent;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
@@ -20,12 +21,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.storage.loot.predicates.LootItemConditionType;
-import net.minecraftforge.fluids.FluidAttributes;
-import net.minecraftforge.fluids.FluidStack;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.ForgeRegistries;
-import net.minecraftforge.registries.RegistryObject;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.FluidType;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.fml.ModList;
+import net.minecraft.core.Registry;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,12 +35,19 @@ import java.util.function.Function;
 
 public class FTBICUtils {
 	public static final Gson GSON = new GsonBuilder().disableHtmlEscaping().setLenient().create();
-	public static final TagKey<Block> REINFORCED = TagKey.create(Registry.BLOCK_REGISTRY, new ResourceLocation(FTBIC.MOD_ID, "reinforced"));
-	public static final TagKey<Item> UNCANNABLE_FOOD = TagKey.create(Registry.ITEM_REGISTRY, new ResourceLocation(FTBIC.MOD_ID, "uncannable_food"));
-	public static final TagKey<Item> NO_AUTO_RECIPE = TagKey.create(Registry.ITEM_REGISTRY, new ResourceLocation(FTBIC.MOD_ID, "no_auto_recipe"));
 
-	public static final DeferredRegister<LootItemConditionType> LOOT_REGISTRY = DeferredRegister.create(Registry.LOOT_ITEM_REGISTRY, FTBIC.MOD_ID);
-	public static RegistryObject<LootItemConditionType> BURNT_BLOCK = LOOT_REGISTRY.register("burnt_block", () -> new LootItemConditionType(new BurntBlockCondition.Serializer()));
+	public static final TagKey<Block> REINFORCED = TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath(FTBIC.MOD_ID, "reinforced"));
+	public static final TagKey<Item> UNCANNABLE_FOOD = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(FTBIC.MOD_ID, "uncannable_food"));
+	public static final TagKey<Item> NO_AUTO_RECIPE = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(FTBIC.MOD_ID, "no_auto_recipe"));
+
+	// Loot condition registry fixed for NeoForge 21.1
+	public static final DeferredRegister<LootItemConditionType> LOOT_REGISTRY = DeferredRegister.create(Registries.LOOT_CONDITION_TYPE, FTBIC.MOD_ID);
+public static final LootItemConditionType BURNT_BLOCK =
+        Registry.register(
+                BuiltInRegistries.LOOT_CONDITION_TYPE,                      // <- not LOOT_ITEM_CONDITION_TYPE
+                ResourceLocation.fromNamespaceAndPath(FTBIC.MOD_ID, "burnt_block"),
+                new LootItemConditionType(BurntBlockCondition.CODEC)        // MapCodec ctor
+        );
 
 	public static final Direction[] DIRECTIONS = Direction.values();
 	public static final Direction[] HORIZONTAL_DIRECTIONS = {Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST};
@@ -59,16 +66,20 @@ public class FTBICUtils {
 		return String.format("%,d", (long) energy);
 	}
 
-	public static TextComponent formatEnergy(double energy) {
-		return (TextComponent) new TextComponent("").append(formatEnergyValue(energy) + " ").append(FTBICConfig.ENERGY_FORMAT);
+	public static MutableComponent formatEnergy(double energy) {
+		return Component.literal("").append(formatEnergyValue(energy) + " ").append(FTBICConfig.ENERGY_FORMAT);
 	}
 
-	public static Component energyTooltip(ItemStack stack, EnergyItemHandler itemHandler) {
-		return new TextComponent("").append(formatEnergy(itemHandler.getEnergy(stack)).withStyle(ChatFormatting.GRAY)).append(" / ").append(formatEnergy(itemHandler.getEnergyCapacity(stack)).withStyle(ChatFormatting.GRAY)).withStyle(ChatFormatting.DARK_GRAY);
+	public static MutableComponent energyTooltip(ItemStack stack, EnergyItemHandler itemHandler) {
+		return Component.literal("")
+				.append(formatEnergy(itemHandler.getEnergy(stack)).withStyle(ChatFormatting.GRAY))
+				.append(" / ")
+				.append(formatEnergy(itemHandler.getEnergyCapacity(stack)).withStyle(ChatFormatting.GRAY))
+				.withStyle(ChatFormatting.DARK_GRAY);
 	}
 
-	public static TextComponent formatHeat(int heat) {
-		return (TextComponent) new TextComponent("").append(String.format("%,d ", heat)).append(FTBICConfig.HEAT_FORMAT);
+	public static MutableComponent formatHeat(int heat) {
+		return Component.literal("").append(String.format("%,d ", heat)).append(FTBICConfig.HEAT_FORMAT);
 	}
 
 	public static <T> List<T> listFromJson(JsonObject json, String key, Function<JsonElement, T> function) {
@@ -136,18 +147,18 @@ public class FTBICUtils {
 			return FluidStack.EMPTY;
 		} else if (element.isJsonObject()) {
 			JsonObject o = element.getAsJsonObject();
-			Fluid fluid = ForgeRegistries.FLUIDS.getValue(new ResourceLocation(o.get("fluid").getAsString()));
-			int amount = o.has("amount") ? o.get("amount").getAsInt() : FluidAttributes.BUCKET_VOLUME;
+			Fluid fluid = BuiltInRegistries.FLUID.get(ResourceLocation.parse(o.get("fluid").getAsString()));
+			int amount = o.has("amount") ? o.get("amount").getAsInt() : FluidType.BUCKET_VOLUME;
 			return new FluidStack(fluid, amount);
 		}
 
-		Fluid fluid = ForgeRegistries.FLUIDS.getValue(new ResourceLocation(element.getAsString()));
-		return new FluidStack(fluid, FluidAttributes.BUCKET_VOLUME);
+		Fluid fluid = BuiltInRegistries.FLUID.get(ResourceLocation.parse(element.getAsString()));
+		return new FluidStack(fluid, FluidType.BUCKET_VOLUME);
 	}
 
 	public static JsonElement fluidToJson(FluidStack stack) {
 		JsonObject json = new JsonObject();
-		json.addProperty("fluid", stack.getFluid().getRegistryName().toString());
+		json.addProperty("fluid", BuiltInRegistries.FLUID.getKey(stack.getFluid()).toString());
 		json.addProperty("amount", stack.getAmount());
 		return json;
 	}
